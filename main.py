@@ -5,7 +5,7 @@ import cv2
 import config
 from background import BackgroundManager
 from camera.capture import open_camera, CameraError
-from gesture import (
+from vision.hands import (
     GestureDetector,
     ACTION_INVISIBLE_ON,
     ACTION_INVISIBLE_OFF,
