@@ -10,6 +10,8 @@ FRAME_HEIGHT = 720
 # Background calibration
 CALIBRATION_FRAMES = 30
 CALIBRATION_COUNTDOWN_SECONDS = 3
+MIN_CALIBRATION_BRIGHTNESS = 40  # mean pixel value (0-255) below which we warn the room is too dark
+CALIBRATION_READY_DISPLAY_SECONDS = 1.0  # how long the "Background ready." message stays on screen
 
 # Gesture
 GESTURE_COOLDOWN_SECONDS = 1.5

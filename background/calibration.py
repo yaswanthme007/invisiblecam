@@ -1,4 +1,4 @@
-"""Background capture, storage, and calibration."""
+"""Background capture, storage, calibration, and lighting-quality check."""
 
 import time
 
@@ -14,6 +14,7 @@ class BackgroundManager:
     def __init__(self):
         self.background = None
         self.background_f32 = None  # cached float32 copy, for fast per-frame compositing
+        self.lighting_warning = None
 
     @property
     def is_ready(self):
@@ -26,7 +27,9 @@ class BackgroundManager:
             cap: an opened cv2.VideoCapture.
             render_countdown_frame: optional callback(frame, message) -> None,
                 used to display countdown/capture progress via the live UI.
-                If omitted, calibration runs headlessly (useful for tests).
+                Callers must treat `frame` as read-only-in-effect: the same
+                array object is stored as a calibration sample, so mutating
+                it in place would corrupt the reference background.
 
         Returns:
             The computed background image (H, W, 3) uint8.
@@ -35,7 +38,22 @@ class BackgroundManager:
         frames = self._capture_frames(cap, render_countdown_frame)
         self.background = self._compute_median(frames)
         self.background_f32 = self.background.astype(np.float32)
+        self.lighting_warning = self._check_lighting(self.background)
+        self._show_ready_message(cap, render_countdown_frame)
         return self.background
+
+    def _show_ready_message(self, cap, render_countdown_frame):
+        if render_countdown_frame is None:
+            return
+        start = time.time()
+        while time.time() - start < config.CALIBRATION_READY_DISPLAY_SECONDS:
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            frame = cv2.flip(frame, 1)
+            stop = render_countdown_frame(frame, "Background ready.")
+            if stop:
+                break
 
     def _run_countdown(self, cap, render_countdown_frame):
         start = time.time()
@@ -78,3 +96,13 @@ class BackgroundManager:
         stack = np.stack(frames, axis=0)
         median = np.median(stack, axis=0).astype(np.uint8)
         return median
+
+    @staticmethod
+    def _check_lighting(background):
+        mean_brightness = float(np.mean(background))
+        if mean_brightness < config.MIN_CALIBRATION_BRIGHTNESS:
+            return (
+                f"Room looks dark (avg brightness {mean_brightness:.0f}/255). "
+                "Segmentation quality may suffer — add more light and recapture with R."
+            )
+        return None

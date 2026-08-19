@@ -3,7 +3,7 @@
 import cv2
 
 import config
-from background import BackgroundManager
+from background.calibration import BackgroundManager
 from camera.capture import open_camera, CameraError
 from vision.hands import (
     GestureDetector,
