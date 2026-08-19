@@ -12,6 +12,7 @@ from vision.hands import (
     ACTION_RECALIBRATE,
 )
 from vision.segmentation import Segmenter
+from effects.compositing import composite
 
 
 def draw_calibration_overlay(frame, message):
