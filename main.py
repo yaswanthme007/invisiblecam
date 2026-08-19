@@ -1,10 +1,13 @@
-"""Invisibility Cam — entry point and main loop."""
+# main.py
+"""PhantomCam — entry point and main loop."""
+
+import time
 
 import cv2
 
 import config
-from background.calibration import BackgroundManager
 from camera.capture import open_camera, CameraError
+from background.calibration import BackgroundManager
 from vision.hands import (
     GestureDetector,
     ACTION_INVISIBLE_ON,
@@ -14,40 +17,24 @@ from vision.hands import (
 from vision.segmentation import Segmenter
 from effects.compositing import composite
 from effects.transitions import apply_transition
+from ui.hud import draw_full_hud
+from ui.onboarding import draw_calibration_overlay, draw_demo_status
 
 
-def draw_calibration_overlay(frame, message):
-    """Dim the frame and show countdown/progress text during background capture.
+class _FpsCounter:
+    def __init__(self, smoothing=0.9):
+        self._smoothing = smoothing
+        self._fps = 0.0
+        self._last_time = time.time()
 
-    Never mutates the caller's array in place: during background capture this
-    same frame object is also stored as a calibration sample, and an in-place
-    overlay would get permanently baked into the reference background used
-    for compositing.
-    """
-    h, w = frame.shape[:2]
-    display = frame.copy()
-    overlay = display.copy()
-    cv2.rectangle(overlay, (0, 0), (w, h), config.COLOR_BLACK, -1)
-    cv2.addWeighted(overlay, config.CALIBRATION_OVERLAY_ALPHA, display,
-                     1 - config.CALIBRATION_OVERLAY_ALPHA, 0, dst=display)
-    cv2.putText(display, "Capturing background", (w // 2 - 160, h // 2 - 15),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8, config.COLOR_MUTED, 2, cv2.LINE_AA)
-    cv2.putText(display, message, (w // 2 - 160, h // 2 + 20),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.55, config.COLOR_MUTED, 1, cv2.LINE_AA)
-    return display
-
-
-def draw_status(frame, invisibility_on):
-    """A single small, muted status line — shown only while invisibility is active."""
-    if not invisibility_on:
-        return frame
-    h, w = frame.shape[:2]
-    pos = (20, h - 20)
-    cv2.putText(frame, "Invisible", pos, cv2.FONT_HERSHEY_SIMPLEX, 0.55,
-                config.COLOR_BLACK, 3, cv2.LINE_AA)
-    cv2.putText(frame, "Invisible", pos, cv2.FONT_HERSHEY_SIMPLEX, 0.55,
-                config.COLOR_MUTED, 1, cv2.LINE_AA)
-    return frame
+    def tick(self):
+        now = time.time()
+        dt = now - self._last_time
+        self._last_time = now
+        if dt > 0:
+            instant = 1.0 / dt
+            self._fps = self._smoothing * self._fps + (1 - self._smoothing) * instant
+        return self._fps
 
 
 def _resize_for_processing(frame):
@@ -58,12 +45,19 @@ def main():
     try:
         cap = open_camera()
     except CameraError as exc:
-        print(f"[PhantomCam] {exc}")
+        print(f"[{config.PROJECT_NAME}] {exc}")
+        return
+
+    try:
+        gesture_detector = GestureDetector()
+        segmenter = Segmenter()
+    except Exception as exc:  # MediaPipe model load failure, etc.
+        print(f"[{config.PROJECT_NAME}] Failed to load a vision model: {exc}")
+        cap.release()
         return
 
     bg_manager = BackgroundManager()
-    gesture_detector = GestureDetector()
-    segmenter = Segmenter()
+    fps_counter = _FpsCounter()
 
     cv2.namedWindow(config.WINDOW_NAME)
 
@@ -74,14 +68,18 @@ def main():
         return key == ord('q') or key == 27
 
     bg_manager.calibrate(cap, render_countdown_frame)
+    if bg_manager.lighting_warning:
+        print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
 
     invisibility_on = False
+    demo_mode = False
     blend_factor = 0.0  # for the ON/OFF transition fade
 
     try:
         while True:
             ok, frame = cap.read()
             if not ok:
+                print(f"[{config.PROJECT_NAME}] Lost the camera feed — stopping.")
                 break
             frame = cv2.flip(frame, 1)
             h, w = frame.shape[:2]
@@ -97,23 +95,46 @@ def main():
                 invisibility_on = False
                 segmenter.reset_temporal_state()
                 bg_manager.calibrate(cap, render_countdown_frame)
+                if bg_manager.lighting_warning:
+                    print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
                 continue
 
+            refined_mask = None
+            segmentation_ok = True
             if invisibility_on:
-                small_frame = _resize_for_processing(frame)
-                raw_mask = segmenter.get_person_mask_throttled(small_frame)
-                refined_mask = segmenter.refine_mask(raw_mask, (w, h))
-                invisible_frame = composite(frame, bg_manager.background_f32, refined_mask)
+                try:
+                    small_frame = _resize_for_processing(frame)
+                    raw_mask = segmenter.get_person_mask_throttled(small_frame)
+                    refined_mask = segmenter.refine_mask(raw_mask, (w, h))
+                    invisible_frame = composite(frame, bg_manager.background_f32, refined_mask)
+                except Exception as exc:
+                    print(f"[{config.PROJECT_NAME}] Segmentation failed, disabling invisibility: {exc}")
+                    invisibility_on = False
+                    segmentation_ok = False
+                    invisible_frame = frame
+                    segmenter.reset_temporal_state()
                 blend_factor = min(1.0, blend_factor + 1.0 / config.TRANSITION_FRAMES)
             else:
                 invisible_frame = frame
-                refined_mask = None
                 segmenter.reset_temporal_state()
                 blend_factor = max(0.0, blend_factor - 1.0 / config.TRANSITION_FRAMES)
 
             output = apply_transition(invisible_frame, frame, refined_mask, blend_factor)
 
-            draw_status(output, invisibility_on)
+            fps = fps_counter.tick()
+            if demo_mode:
+                output = draw_demo_status(output, invisibility_on)
+            else:
+                output = draw_full_hud(
+                    output,
+                    fps=fps,
+                    invisibility_on=invisibility_on,
+                    gesture=gesture,
+                    camera_active=True,
+                    hand_tracking_active=(gesture != "NONE"),
+                    segmentation_active=(invisibility_on and segmentation_ok),
+                    low_fps=(fps < config.LOW_FPS_THRESHOLD),
+                )
 
             cv2.imshow(config.WINDOW_NAME, output)
 
@@ -126,6 +147,10 @@ def main():
                     segmenter.reset_temporal_state()
             elif key == ord('r'):
                 bg_manager.calibrate(cap, render_countdown_frame)
+                if bg_manager.lighting_warning:
+                    print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
+            elif key == ord('d'):
+                demo_mode = not demo_mode
 
     finally:
         gesture_detector.close()
