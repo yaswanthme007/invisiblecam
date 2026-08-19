@@ -35,10 +35,16 @@ SEGMENTATION_PROCESS_HEIGHT = 360
 TRANSITION_FRAMES = 10
 TRANSITION_GLOW_COLOR = (255, 210, 120)  # BGR — soft cyan-white edge glow during activate/deactivate
 
-# UI (BGR) — minimal, professional overlay
+# UI (BGR) — futuristic but restrained: thin lines, translucent panels, one accent color
 COLOR_BLACK = (0, 0, 0)
-COLOR_MUTED = (225, 225, 225)      # soft off-white for text
+COLOR_MUTED = (225, 225, 225)      # soft off-white for body text
+COLOR_ACCENT = (255, 210, 120)     # soft cyan-white accent (title, active-state highlights)
+COLOR_OK = (140, 235, 140)         # status-dot green (muted, not neon)
+COLOR_WARN = (110, 140, 235)       # status-dot amber/red (muted, BGR so this reads warm on screen)
 CALIBRATION_OVERLAY_ALPHA = 0.35   # dimming strength during background capture
+HUD_PANEL_ALPHA = 0.35             # translucency of HUD glass panels
+
+LOW_FPS_THRESHOLD = 15             # below this, the full HUD shows a "Low FPS" tag
 
 # Window
 WINDOW_NAME = "PhantomCam"
