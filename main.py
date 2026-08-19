@@ -1,7 +1,5 @@
 """Invisibility Cam — entry point and main loop."""
 
-import sys
-
 import cv2
 
 import config
