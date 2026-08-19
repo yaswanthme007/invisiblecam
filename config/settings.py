@@ -1,4 +1,6 @@
-"""All tunable constants for Invisibility Cam live here."""
+"""All tunable constants for PhantomCam live here."""
+
+PROJECT_NAME = "PhantomCam"
 
 # Camera
 CAMERA_INDEX = 0
@@ -29,10 +31,10 @@ SEGMENTATION_PROCESS_HEIGHT = 360
 # Transition effect
 TRANSITION_FRAMES = 10
 
-# UI (BGR) — minimal, professional overlay: no FPS counter, no boxed panels
+# UI (BGR) — minimal, professional overlay
 COLOR_BLACK = (0, 0, 0)
-COLOR_MUTED = (225, 225, 225)      # soft off-white for the status line / calibration text
+COLOR_MUTED = (225, 225, 225)      # soft off-white for text
 CALIBRATION_OVERLAY_ALPHA = 0.35   # dimming strength during background capture
 
 # Window
-WINDOW_NAME = "Invisibility Cam"
+WINDOW_NAME = "PhantomCam"
