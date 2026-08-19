@@ -33,6 +33,7 @@ SEGMENTATION_PROCESS_HEIGHT = 360
 
 # Transition effect
 TRANSITION_FRAMES = 10
+TRANSITION_GLOW_COLOR = (255, 210, 120)  # BGR — soft cyan-white edge glow during activate/deactivate
 
 # UI (BGR) — minimal, professional overlay
 COLOR_BLACK = (0, 0, 0)

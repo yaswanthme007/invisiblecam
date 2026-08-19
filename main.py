@@ -13,6 +13,7 @@ from vision.hands import (
 )
 from vision.segmentation import Segmenter
 from effects.compositing import composite
+from effects.transitions import apply_transition
 
 
 def draw_calibration_overlay(frame, message):
@@ -106,13 +107,11 @@ def main():
                 blend_factor = min(1.0, blend_factor + 1.0 / config.TRANSITION_FRAMES)
             else:
                 invisible_frame = frame
+                refined_mask = None
                 segmenter.reset_temporal_state()
                 blend_factor = max(0.0, blend_factor - 1.0 / config.TRANSITION_FRAMES)
 
-            if 0.0 < blend_factor < 1.0:
-                output = cv2.addWeighted(invisible_frame, blend_factor, frame, 1 - blend_factor, 0)
-            else:
-                output = invisible_frame
+            output = apply_transition(invisible_frame, frame, refined_mask, blend_factor)
 
             draw_status(output, invisibility_on)
 
