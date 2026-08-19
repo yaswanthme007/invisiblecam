@@ -6,6 +6,7 @@ import cv2
 
 import config
 from background import BackgroundManager
+from camera.capture import open_camera, CameraError
 from gesture import (
     GestureDetector,
     ACTION_INVISIBLE_ON,
@@ -54,17 +55,11 @@ def _resize_for_processing(frame):
 
 
 def main():
-    # DirectShow starts up faster and avoids the auto-exposure flicker some
-    # webcams show under the default backend on Windows.
-    if sys.platform.startswith("win"):
-        cap = cv2.VideoCapture(config.CAMERA_INDEX, cv2.CAP_DSHOW)
-    else:
-        cap = cv2.VideoCapture(config.CAMERA_INDEX)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, config.FRAME_WIDTH)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, config.FRAME_HEIGHT)
-
-    if not cap.isOpened():
-        raise RuntimeError(f"Could not open camera at index {config.CAMERA_INDEX}")
+    try:
+        cap = open_camera()
+    except CameraError as exc:
+        print(f"[PhantomCam] {exc}")
+        return
 
     bg_manager = BackgroundManager()
     gesture_detector = GestureDetector()
