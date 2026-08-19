@@ -25,6 +25,7 @@ MORPH_CLOSE_ITERATIONS = 3
 MORPH_OPEN_ITERATIONS = 1
 MASK_BLUR_SIZE = 21             # blur runs at the small processing resolution, then upscales
 TEMPORAL_SMOOTHING_FACTOR = 0.7  # weight of current frame mask
+SEGMENTATION_INFER_EVERY_N_FRAMES = 2  # real inference runs on 1 of every N calls; other frames reuse the last raw mask
 SEGMENTATION_PROCESS_WIDTH = 640
 SEGMENTATION_PROCESS_HEIGHT = 360
 

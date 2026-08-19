@@ -11,7 +11,7 @@ from vision.hands import (
     ACTION_INVISIBLE_OFF,
     ACTION_RECALIBRATE,
 )
-from segmentation import Segmenter, composite
+from vision.segmentation import Segmenter
 
 
 def draw_calibration_overlay(frame, message):
@@ -99,7 +99,7 @@ def main():
 
             if invisibility_on:
                 small_frame = _resize_for_processing(frame)
-                raw_mask = segmenter.get_person_mask(small_frame)
+                raw_mask = segmenter.get_person_mask_throttled(small_frame)
                 refined_mask = segmenter.refine_mask(raw_mask, (w, h))
                 invisible_frame = composite(frame, bg_manager.background_f32, refined_mask)
                 blend_factor = min(1.0, blend_factor + 1.0 / config.TRANSITION_FRAMES)
