@@ -31,10 +31,6 @@ SEGMENTATION_INFER_EVERY_N_FRAMES = 2  # real inference runs on 1 of every N cal
 SEGMENTATION_PROCESS_WIDTH = 640
 SEGMENTATION_PROCESS_HEIGHT = 360
 
-# Transition effect
-TRANSITION_FRAMES = 10
-TRANSITION_GLOW_COLOR = (255, 210, 120)  # BGR — soft cyan-white edge glow during activate/deactivate
-
 # UI (BGR) — futuristic but restrained: thin lines, translucent panels, one accent color
 COLOR_BLACK = (0, 0, 0)
 COLOR_MUTED = (225, 225, 225)      # soft off-white for body text
@@ -45,6 +41,10 @@ CALIBRATION_OVERLAY_ALPHA = 0.35   # dimming strength during background capture
 HUD_PANEL_ALPHA = 0.35             # translucency of HUD glass panels
 
 LOW_FPS_THRESHOLD = 15             # below this, the full HUD shows a "Low FPS" tag
+
+# Transition effect
+TRANSITION_FRAMES = 10
+TRANSITION_GLOW_COLOR = COLOR_ACCENT  # soft cyan-white edge glow during activate/deactivate
 
 # Window
 WINDOW_NAME = "PhantomCam"

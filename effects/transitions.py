@@ -13,6 +13,20 @@ import numpy as np
 
 import config
 
+_glow_img_cache = {}  # frame shape -> full-frame uint8 image filled with TRANSITION_GLOW_COLOR
+
+
+def _glow_img_for(base):
+    """Lazily build (and cache) a full-frame image filled with the glow color,
+    matching base's shape — avoids rebuilding it every call."""
+    key = base.shape
+    glow_img = _glow_img_cache.get(key)
+    if glow_img is None:
+        glow_img = np.empty(base.shape, dtype=np.uint8)
+        glow_img[:] = config.TRANSITION_GLOW_COLOR
+        _glow_img_cache[key] = glow_img
+    return glow_img
+
 
 def apply_transition(invisible_frame, normal_frame, refined_mask, blend_factor):
     """Cross-fade invisible_frame and normal_frame, with a brief edge glow.
@@ -44,16 +58,13 @@ def apply_transition(invisible_frame, normal_frame, refined_mask, blend_factor):
     if glow_strength <= 0.001:
         return base
 
+    kernel = np.ones((config.MORPH_KERNEL_SIZE, config.MORPH_KERNEL_SIZE), np.uint8)
     binary = (refined_mask > 0.5).astype(np.uint8) * 255
-    dilated = cv2.dilate(binary, np.ones((9, 9), np.uint8), iterations=1)
-    eroded = cv2.erode(binary, np.ones((9, 9), np.uint8), iterations=1)
-    edge_band = cv2.subtract(dilated, eroded).astype(np.float32) / 255.0
+    dilated = cv2.dilate(binary, kernel, iterations=1)
+    eroded = cv2.erode(binary, kernel, iterations=1)
+    band = cv2.subtract(dilated, eroded)  # uint8 0/255, no float conversion
 
-    glow_color = np.array(config.TRANSITION_GLOW_COLOR, dtype=np.float32)
-    glow_layer = np.zeros_like(base, dtype=np.float32)
-    glow_layer[:] = glow_color
-    edge_band_3ch = cv2.merge([edge_band, edge_band, edge_band]) * glow_strength
-
-    base_f32 = base.astype(np.float32)
-    out = base_f32 + (glow_layer - base_f32) * edge_band_3ch
-    return cv2.convertScaleAbs(out)
+    glow_img = _glow_img_for(base)
+    glowed = cv2.addWeighted(base, 1.0 - glow_strength, glow_img, glow_strength, 0)
+    cv2.copyTo(glowed, band, base)  # blend only inside the edge band
+    return base

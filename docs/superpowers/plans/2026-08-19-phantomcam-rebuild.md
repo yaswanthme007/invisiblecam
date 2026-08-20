@@ -184,11 +184,8 @@ git commit -m "refactor: migrate config.py into config/ package"
 
 ```python
 # tests/test_camera_capture.py
-import sys
 import numpy as np
 import pytest
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 import config
 from camera.capture import open_camera, CameraError
@@ -512,11 +509,8 @@ class GestureDetector:
 
 ```python
 # tests/test_vision_hands.py
-import sys
 import time
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 import config
 from vision import hands as h
@@ -691,10 +685,7 @@ SEGMENTATION_INFER_EVERY_N_FRAMES = 2  # real inference runs on 1 of every N cal
 
 ```python
 # tests/test_vision_segmentation.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 import config
 from vision.segmentation import Segmenter
@@ -952,10 +943,7 @@ CALIBRATION_READY_DISPLAY_SECONDS = 1.0  # how long the "Background ready." mess
 
 ```python
 # tests/test_background_calibration.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 import config
 from background.calibration import BackgroundManager
@@ -1222,10 +1210,7 @@ git commit -m "feat: migrate background.py into background/ package, add lightin
 
 ```python
 # tests/test_effects_compositing.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 from effects.compositing import composite
 
@@ -1380,10 +1365,7 @@ TRANSITION_GLOW_COLOR = (255, 210, 120)  # BGR — soft cyan-white edge glow dur
 
 ```python
 # tests/test_effects_transitions.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 from effects.transitions import apply_transition
 
@@ -1589,10 +1571,7 @@ LOW_FPS_THRESHOLD = 15             # below this, the full HUD shows a "Low FPS" 
 
 ```python
 # tests/test_ui_hud.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 from ui.hud import draw_full_hud
 
@@ -1781,10 +1760,7 @@ git commit -m "feat: add futuristic full HUD (ui/hud.py)"
 
 ```python
 # tests/test_ui_onboarding.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
 
 from ui.onboarding import draw_calibration_overlay, draw_demo_status
 
@@ -1898,14 +1874,7 @@ git commit -m "feat: add ui/onboarding.py (calibration overlay + Demo Mode statu
 
 ```python
 # tests/test_integration_main.py
-import sys
 import numpy as np
-
-sys.path.insert(0, r"c:\Users\kbyas\OneDrive\Desktop\fun projects\invisible-cam")
-
-import config
-config.CALIBRATION_COUNTDOWN_SECONDS = 0
-config.CALIBRATION_FRAMES = 5
 
 import main as m
 
@@ -1929,6 +1898,22 @@ class _FakeCap:
         self.opened = False
 
 
+def _stub_calibrate(self, cap, render_countdown_frame=None):
+    """Replaces BackgroundManager.calibrate for these tests. The real
+    calibrate() drives its own cv2.waitKey loop (once per captured frame,
+    plus once per "Background ready." display frame) through the exact
+    same mocked cv2.waitKey the main loop's key handling uses below — so a
+    hand-counted key list would silently get consumed by calibration
+    instead of the main loop, testing nothing. Calibration mechanics are
+    already covered by tests/test_background_calibration.py; these tests
+    only care about main.py's own orchestration, so calibration is
+    instant and consumes zero keys here."""
+    self.background = np.full((720, 1280, 3), 100, dtype=np.uint8)
+    self.background_f32 = self.background.astype(np.float32)
+    self.lighting_warning = None
+    return self.background
+
+
 def _install_fake_cv2(monkeypatch, keys):
     key_iter = iter(keys)
 
@@ -1939,6 +1924,7 @@ def _install_fake_cv2(monkeypatch, keys):
             return ord('q')
 
     monkeypatch.setattr(m, "open_camera", lambda: _FakeCap())
+    monkeypatch.setattr(m.BackgroundManager, "calibrate", _stub_calibrate)
     monkeypatch.setattr(m.cv2, "namedWindow", lambda name: None)
     monkeypatch.setattr(m.cv2, "imshow", lambda name, frame: None)
     monkeypatch.setattr(m.cv2, "waitKey", fake_waitkey)

@@ -1,6 +1,7 @@
 """Futuristic full HUD — title, FPS, subsystem status dots, invisibility state, gesture hint."""
 
 import cv2
+import numpy as np
 
 import config
 from vision.hands import OPEN_PALM, FIST, PEACE_SIGN, NONE
@@ -9,14 +10,15 @@ _GESTURE_LABELS = {
     OPEN_PALM: "OPEN PALM",
     FIST: "FIST",
     PEACE_SIGN: "PEACE SIGN",
-    NONE: "—",
+    NONE: "--",
 }
 
 
 def _panel(frame, x, y, w, h, alpha=config.HUD_PANEL_ALPHA):
-    overlay = frame.copy()
-    cv2.rectangle(overlay, (x, y), (x + w, y + h), config.COLOR_BLACK, thickness=-1)
-    cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, dst=frame)
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(frame.shape[1], x + w), min(frame.shape[0], y + h)
+    roi = frame[y0:y1, x0:x1]
+    cv2.addWeighted(np.zeros_like(roi), alpha, roi, 1 - alpha, 0, dst=roi)
     cv2.rectangle(frame, (x, y), (x + w, y + h), config.COLOR_ACCENT, thickness=1)
 
 
@@ -64,7 +66,7 @@ def draw_full_hud(frame, *, fps, invisibility_on, gesture, camera_active,
     state_color = config.COLOR_ACCENT if invisibility_on else config.COLOR_MUTED
     cv2.putText(frame, state_text, (rx + 14, ry + 28), cv2.FONT_HERSHEY_DUPLEX,
                 0.55, state_color, 1, cv2.LINE_AA)
-    gesture_label = _GESTURE_LABELS.get(gesture, "—")
+    gesture_label = _GESTURE_LABELS.get(gesture, "--")
     cv2.putText(frame, f"Gesture: {gesture_label}", (rx + 14, ry + 54),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, config.COLOR_MUTED, 1, cv2.LINE_AA)
 

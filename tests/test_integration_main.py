@@ -1,4 +1,3 @@
-# tests/test_integration_main.py
 import numpy as np
 
 import config
@@ -139,6 +138,73 @@ def test_fps_counter_reset_prevents_false_low_fps_after_blocking_call(monkeypatc
 
     assert fps_without_reset < config.LOW_FPS_THRESHOLD  # sanity: reproduces the bug being fixed
     assert fps_with_reset > fps_without_reset
+
+
+def test_deactivate_ramp_fades_out_instead_of_snapping_back(monkeypatch):
+    """Regression: turning invisibility off must fade the person back in via
+    the last-known mask over the ~TRANSITION_FRAMES ramp, not instantly snap
+    back by cross-fading a frame with itself (which is what happens if
+    invisible_frame becomes the raw frame the instant invisibility_on goes
+    False). Uses a monkeypatched, deterministic segmentation mask — real
+    MediaPipe output on a synthetic gray frame is not reliably a solid mask —
+    so the interior "person" pixel's trajectory during the deactivate ramp
+    can be checked precisely against the known background/raw colors."""
+    # Full-frame sample point (300, 600) sits inside both the colored
+    # "person" rectangle painted into _FakeCap's frame and, after upscaling,
+    # the fake mask's solid region defined below.
+    sample_row, sample_col = 300, 600
+
+    def fake_mask(self, frame_bgr):
+        # frame_bgr here is the resized small_frame (640x360) fed to real
+        # inference; return a solid block in small-frame coordinates that
+        # upscales back to comfortably cover the sample point with margin
+        # from any blur/morphology edge effects.
+        mask = np.zeros(frame_bgr.shape[:2], dtype=np.float32)
+        mask[80:320, 150:450] = 1.0
+        return mask
+
+    monkeypatch.setattr(m.Segmenter, "get_person_mask_throttled", fake_mask)
+
+    shown_frames = []
+
+    def capture_imshow(name, frame):
+        shown_frames.append(frame.copy())
+
+    # 'i' turns invisibility on; 12 idle frames let blend_factor ramp fully
+    # to 1.0 (TRANSITION_FRAMES=10) and settle; 'i' turns it back off; 8 more
+    # idle frames capture the deactivate ramp; 'q' ends the session.
+    keys = [ord('i')] + [255] * 12 + [ord('i')] + [255] * 8 + [ord('q')]
+    _install_fake_cv2(monkeypatch, keys)
+    monkeypatch.setattr(m.cv2, "imshow", capture_imshow)
+
+    m.main()
+
+    # Frames 14-22 (1-indexed loop iterations) are the deactivate ramp
+    # (blend_factor 0.9 down to 0.1); shown_frames is 0-indexed.
+    ramp_pixels = [
+        frame[sample_row, sample_col].astype(float).mean()
+        for frame in shown_frames[13:22]
+    ]
+    assert len(ramp_pixels) == 9
+
+    background_level = 100.0  # BackgroundManager stub fills background with 100
+    raw_level = float(np.mean((200, 180, 160)))  # _FakeCap's rectangle color
+
+    first_pixel, last_pixel = ramp_pixels[0], ramp_pixels[-1]
+
+    # The bug: invisible_frame became the raw frame immediately once
+    # invisibility_on went False, so every ramp frame showed the raw color
+    # regardless of blend_factor. With the fix, the first deactivate frame
+    # (blend_factor=0.9) should still be dominated by the background.
+    assert abs(first_pixel - background_level) < abs(first_pixel - raw_level), (
+        "first deactivate-ramp frame should still be background-dominated, "
+        "not already snapped back to the raw frame"
+    )
+    # By the end of the ramp (blend_factor=0.1) it should have swung back
+    # toward the raw frame.
+    assert abs(last_pixel - raw_level) < abs(last_pixel - background_level)
+    # And the pixel must actually be changing across the ramp, not frozen.
+    assert last_pixel - first_pixel > 20
 
 
 def test_calibration_call_sites_reset_the_fps_counter(monkeypatch):

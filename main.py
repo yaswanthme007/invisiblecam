@@ -1,4 +1,3 @@
-# main.py
 """PhantomCam — entry point and main loop."""
 
 import time
@@ -13,6 +12,7 @@ from vision.hands import (
     ACTION_INVISIBLE_ON,
     ACTION_INVISIBLE_OFF,
     ACTION_RECALIBRATE,
+    NONE,
 )
 from vision.segmentation import Segmenter
 from effects.compositing import composite
@@ -91,6 +91,9 @@ def main():
     invisibility_on = False
     demo_mode = False
     blend_factor = 0.0  # for the ON/OFF transition fade
+    last_mask = None  # most recent refined_mask computed while invisibility was ON,
+                       # kept alive through the deactivate ramp so the fade-out has
+                       # something to fade from instead of cross-fading a frame with itself
 
     try:
         while True:
@@ -123,6 +126,7 @@ def main():
                     raw_mask = segmenter.get_person_mask_throttled(small_frame)
                     refined_mask = segmenter.refine_mask(raw_mask, (w, h))
                     invisible_frame = composite(frame, bg_manager.background_f32, refined_mask)
+                    last_mask = refined_mask
                 except Exception as exc:
                     print(f"[{config.PROJECT_NAME}] Segmentation failed, disabling invisibility: {exc}")
                     invisibility_on = False
@@ -130,8 +134,16 @@ def main():
                     segmenter.reset_temporal_state()
                 blend_factor = min(1.0, blend_factor + 1.0 / config.TRANSITION_FRAMES)
             else:
-                invisible_frame = frame
-                segmenter.reset_temporal_state()
+                if blend_factor > 0.0 and last_mask is not None and bg_manager.is_ready:
+                    # Still fading out — keep compositing with the last-known mask
+                    # instead of switching to the raw frame, so the 10-frame ramp
+                    # actually cross-fades something instead of frame == frame.
+                    refined_mask = last_mask
+                    invisible_frame = composite(frame, bg_manager.background_f32, last_mask)
+                else:
+                    invisible_frame = frame
+                    segmenter.reset_temporal_state()  # ramp has reached 0 — safe to reset now
+                    last_mask = None
                 blend_factor = max(0.0, blend_factor - 1.0 / config.TRANSITION_FRAMES)
 
             output = apply_transition(invisible_frame, frame, refined_mask, blend_factor)
@@ -146,7 +158,7 @@ def main():
                     invisibility_on=invisibility_on,
                     gesture=gesture,
                     camera_active=True,
-                    hand_tracking_active=(gesture != "NONE"),
+                    hand_tracking_active=(gesture != NONE),
                     segmentation_active=invisibility_on,
                     low_fps=(fps < config.LOW_FPS_THRESHOLD),
                 )

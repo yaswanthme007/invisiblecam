@@ -2,8 +2,6 @@
 
 A real-time invisibility camera. Show it a hand gesture and you vanish from the live feed — the room behind you fills back in, live, with no cut, no green screen, no filter look. Built for **Hack The Limit 2026**.
 
-![PhantomCam demo placeholder](docs/demo.gif)
-
 ## Features
 
 - **Real-time invisibility effect** — genuine background substitution, not a blur or a transparency filter. Your body is replaced pixel-for-pixel with the reference background.
