@@ -36,9 +36,23 @@ class _FpsCounter:
             self._fps = self._smoothing * self._fps + (1 - self._smoothing) * instant
         return self._fps
 
+    def reset(self):
+        """Re-anchor the timer without touching the smoothed value.
+
+        Call this right after any blocking, multi-second operation (e.g.
+        background calibration) so the next tick() doesn't measure that
+        operation's wall-clock time as a single, near-zero-FPS frame.
+        """
+        self._last_time = time.time()
+
 
 def _resize_for_processing(frame):
     return cv2.resize(frame, (config.SEGMENTATION_PROCESS_WIDTH, config.SEGMENTATION_PROCESS_HEIGHT))
+
+
+def _warn_if_dark(bg_manager):
+    if bg_manager.lighting_warning:
+        print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
 
 
 def main():
@@ -48,11 +62,14 @@ def main():
         print(f"[{config.PROJECT_NAME}] {exc}")
         return
 
+    gesture_detector = None
     try:
         gesture_detector = GestureDetector()
         segmenter = Segmenter()
     except Exception as exc:  # MediaPipe model load failure, etc.
         print(f"[{config.PROJECT_NAME}] Failed to load a vision model: {exc}")
+        if gesture_detector is not None:
+            gesture_detector.close()
         cap.release()
         return
 
@@ -68,8 +85,8 @@ def main():
         return key == ord('q') or key == 27
 
     bg_manager.calibrate(cap, render_countdown_frame)
-    if bg_manager.lighting_warning:
-        print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
+    _warn_if_dark(bg_manager)
+    fps_counter.reset()
 
     invisibility_on = False
     demo_mode = False
@@ -95,12 +112,11 @@ def main():
                 invisibility_on = False
                 segmenter.reset_temporal_state()
                 bg_manager.calibrate(cap, render_countdown_frame)
-                if bg_manager.lighting_warning:
-                    print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
+                _warn_if_dark(bg_manager)
+                fps_counter.reset()
                 continue
 
             refined_mask = None
-            segmentation_ok = True
             if invisibility_on:
                 try:
                     small_frame = _resize_for_processing(frame)
@@ -110,7 +126,6 @@ def main():
                 except Exception as exc:
                     print(f"[{config.PROJECT_NAME}] Segmentation failed, disabling invisibility: {exc}")
                     invisibility_on = False
-                    segmentation_ok = False
                     invisible_frame = frame
                     segmenter.reset_temporal_state()
                 blend_factor = min(1.0, blend_factor + 1.0 / config.TRANSITION_FRAMES)
@@ -132,7 +147,7 @@ def main():
                     gesture=gesture,
                     camera_active=True,
                     hand_tracking_active=(gesture != "NONE"),
-                    segmentation_active=(invisibility_on and segmentation_ok),
+                    segmentation_active=invisibility_on,
                     low_fps=(fps < config.LOW_FPS_THRESHOLD),
                 )
 
@@ -147,8 +162,8 @@ def main():
                     segmenter.reset_temporal_state()
             elif key == ord('r'):
                 bg_manager.calibrate(cap, render_countdown_frame)
-                if bg_manager.lighting_warning:
-                    print(f"[{config.PROJECT_NAME}] {bg_manager.lighting_warning}")
+                _warn_if_dark(bg_manager)
+                fps_counter.reset()
             elif key == ord('d'):
                 demo_mode = not demo_mode
 
